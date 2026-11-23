@@ -12,3 +12,18 @@ web-build/
 .env*.local
 .DS_Store
 *.tsbuildinfo
+
+# IDE & Android build artifacts
+.idea/
+.vscode/
+*.iml
+*.apk
+*.aab
+android/.gradle/
+android/.cxx/
+android/build/
+android/app/build/
+android/app/.cxx/
+android/local.properties
+android/captures/
+

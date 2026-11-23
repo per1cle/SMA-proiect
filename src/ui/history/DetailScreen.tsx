@@ -116,6 +116,12 @@ export const DetailScreen: React.FC<Props> = ({ route, navigation }) => {
               Expeditor: <Text style={{ color: palette.textPrimary }}>{entry.sender}</Text>
             </Text>
           )}
+
+          {entry.subject && (
+            <Text style={[styles.senderText, { color: palette.textSecondary }]}>
+              Subiect: <Text style={{ color: palette.textPrimary }}>{entry.subject}</Text>
+            </Text>
+          )}
         </View>
 
         <View

@@ -33,6 +33,10 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
     resetAnalysis,
     vibrationEnabled,
     setVibrationEnabled,
+    bubbleStatus,
+    toggleFloatingBubble,
+    openOverlayPermission,
+    openAccessibilityPermission,
   } = useApp();
 
   const [text, setText] = useState('');
@@ -362,6 +366,145 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
               />
             </View>
 
+            {/* Card Bula Plutitoare (Android Overlay peste SMS / Gmail) */}
+            {Platform.OS === 'android' && (
+              <View
+                style={[
+                  styles.bubbleCard,
+                  {
+                    backgroundColor: palette.surface,
+                    borderColor: palette.border,
+                  },
+                ]}
+              >
+                <View style={styles.bubbleHeaderRow}>
+                  <View style={styles.settingTextGroup}>
+                    <Text style={[styles.switchLabel, { color: palette.textPrimary }]}>
+                      Overlay
+                    </Text>
+                    <Text style={[styles.switchSubLabel, { color: palette.textSecondary }]}>
+                      Scaneaza direct ecranul din aplicatiile de SMS sau Email
+                    </Text>
+                  </View>
+                  <Switch
+                    value={bubbleStatus.bubbleRunning}
+                    onValueChange={toggleFloatingBubble}
+                    disabled={!bubbleStatus.supported}
+                    trackColor={{ false: palette.switchTrackOff, true: palette.switchTrackOn }}
+                    thumbColor={
+                      bubbleStatus.bubbleRunning ? palette.switchThumbOn : palette.switchThumbOff
+                    }
+                  />
+                </View>
+
+                {!bubbleStatus.supported ? (
+                  <Text style={[styles.bubbleNoticeText, { color: palette.textSecondary }]}>
+                    Necesita rularea build-ului Android (npx expo run:android) pe emulator sau telefon.
+                  </Text>
+                ) : (
+                  <View style={styles.permissionList}>
+                    <View
+                      style={[
+                        styles.permissionRow,
+                        {
+                          backgroundColor: palette.surfaceSubtle,
+                          borderColor: palette.border,
+                        },
+                      ]}
+                    >
+                      <View style={styles.permissionInfo}>
+                        <Text style={[styles.permissionTitle, { color: palette.textPrimary }]}>
+                          1. Afisare peste alte aplicatii
+                        </Text>
+                        <Text
+                          style={[
+                            styles.permissionStatus,
+                            {
+                              color: bubbleStatus.canDrawOverlays
+                                ? palette.isDark
+                                  ? '#22C55E'
+                                  : '#15803D'
+                                : palette.error,
+                            },
+                          ]}
+                        >
+                          {bubbleStatus.canDrawOverlays ? 'Permisiune activa' : 'Neactivat'}
+                        </Text>
+                      </View>
+                      {!bubbleStatus.canDrawOverlays && (
+                        <Pressable
+                          onPress={openOverlayPermission}
+                          style={[
+                            styles.permissionBtn,
+                            {
+                              backgroundColor: palette.primarySoft,
+                              borderColor: palette.border,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[styles.permissionBtnText, { color: palette.chipSelectedText }]}
+                          >
+                            Permite
+                          </Text>
+                        </Pressable>
+                      )}
+                    </View>
+
+                    <View
+                      style={[
+                        styles.permissionRow,
+                        {
+                          backgroundColor: palette.surfaceSubtle,
+                          borderColor: palette.border,
+                        },
+                      ]}
+                    >
+                      <View style={styles.permissionInfo}>
+                        <Text style={[styles.permissionTitle, { color: palette.textPrimary }]}>
+                          2. Citire ecran (Accesibilitate)
+                        </Text>
+                        <Text
+                          style={[
+                            styles.permissionStatus,
+                            {
+                              color: bubbleStatus.accessibilityEnabled
+                                ? palette.isDark
+                                  ? '#22C55E'
+                                  : '#15803D'
+                                : palette.error,
+                            },
+                          ]}
+                        >
+                          {bubbleStatus.accessibilityEnabled
+                            ? 'Serviciu citire activ'
+                            : 'Neactivat'}
+                        </Text>
+                      </View>
+                      {!bubbleStatus.accessibilityEnabled && (
+                        <Pressable
+                          onPress={openAccessibilityPermission}
+                          style={[
+                            styles.permissionBtn,
+                            {
+                              backgroundColor: palette.primarySoft,
+                              borderColor: palette.border,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[styles.permissionBtnText, { color: palette.chipSelectedText }]}
+                          >
+                            Activeaza
+                          </Text>
+                        </Pressable>
+                      )}
+                    </View>
+                  </View>
+                )}
+              </View>
+            )}
+
             {/* Buton principal verificare */}
             <Pressable
               style={[
@@ -596,6 +739,57 @@ const styles = StyleSheet.create({
   },
   headerHistoryBtnText: {
     fontSize: 14,
+    fontWeight: '700',
+  },
+  bubbleCard: {
+    borderRadius: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderWidth: 1,
+    gap: 12,
+  },
+  bubbleHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  bubbleNoticeText: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  permissionList: {
+    gap: 8,
+  },
+  permissionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 10,
+  },
+  permissionInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  permissionTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  permissionStatus: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  permissionBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  permissionBtnText: {
+    fontSize: 13,
     fontWeight: '700',
   },
 });

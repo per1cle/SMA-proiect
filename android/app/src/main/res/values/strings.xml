@@ -1,0 +1,4 @@
+<resources>
+  <string name="app_name">SmishSmashSmosh</string>
+  <string name="accessibility_service_description">Permite butonului plutitor SmishSmashSmosh sa citeasca textul mesajelor sau emailurilor afisate pe ecran atunci cand apesi pe bula pentru verificare anti-phishing.</string>
+</resources>
