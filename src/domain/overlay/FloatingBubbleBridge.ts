@@ -6,6 +6,8 @@ export interface FloatingBubbleStatus {
   canDrawOverlays: boolean;
   accessibilityEnabled: boolean;
   bubbleRunning: boolean;
+  notificationListenerEnabled: boolean;
+  autoScanEnabled: boolean;
 }
 
 export interface CapturedScreenEvent {
@@ -22,9 +24,19 @@ interface NativeFloatingBubbleModule {
     canDrawOverlays: boolean;
     accessibilityEnabled: boolean;
     bubbleRunning: boolean;
+    notificationListenerEnabled?: boolean;
+    autoScanEnabled?: boolean;
   }>;
   openOverlayPermissionSettings(): Promise<boolean>;
   openAccessibilitySettings(): Promise<boolean>;
+  openNotificationListenerSettings(): Promise<boolean>;
+  setAutoScanEnabled(enabled: boolean): Promise<boolean>;
+  showAutoScanAlert(
+    status: Status,
+    title: string,
+    subtitle: string,
+    advice: string
+  ): Promise<boolean>;
   syncTheme(darkMode: boolean): Promise<boolean>;
   showVerdictPopup(
     status: Status,
@@ -45,6 +57,7 @@ const nativeModule =
     : undefined;
 
 const EVENT_SCREEN_CAPTURED = 'SmishBubbleScreenCaptured';
+const EVENT_INCOMING_NOTIFICATION = 'SmishIncomingNotification';
 
 export class FloatingBubbleBridge {
   isSupported(): boolean {
@@ -58,6 +71,8 @@ export class FloatingBubbleBridge {
         canDrawOverlays: false,
         accessibilityEnabled: false,
         bubbleRunning: false,
+        notificationListenerEnabled: false,
+        autoScanEnabled: false,
       };
     }
     try {
@@ -67,6 +82,8 @@ export class FloatingBubbleBridge {
         canDrawOverlays: st.canDrawOverlays,
         accessibilityEnabled: st.accessibilityEnabled,
         bubbleRunning: st.bubbleRunning,
+        notificationListenerEnabled: Boolean(st.notificationListenerEnabled),
+        autoScanEnabled: Boolean(st.autoScanEnabled),
       };
     } catch {
       return {
@@ -74,6 +91,8 @@ export class FloatingBubbleBridge {
         canDrawOverlays: false,
         accessibilityEnabled: false,
         bubbleRunning: false,
+        notificationListenerEnabled: false,
+        autoScanEnabled: false,
       };
     }
   }
@@ -81,6 +100,20 @@ export class FloatingBubbleBridge {
   onScreenCaptured(listener: (event: CapturedScreenEvent) => void): EmitterSubscription | null {
     if (!nativeModule) return null;
     return DeviceEventEmitter.addListener(EVENT_SCREEN_CAPTURED, (raw: CapturedScreenEvent) => {
+      listener({
+        packageName: raw.packageName || '',
+        detectedType: raw.detectedType === 'EMAIL' ? 'EMAIL' : 'SMS',
+        sender: raw.sender ?? null,
+        subject: raw.subject ?? null,
+        bodyText: raw.bodyText || '',
+        links: Array.isArray(raw.links) ? raw.links : [],
+      });
+    });
+  }
+
+  onIncomingNotification(listener: (event: CapturedScreenEvent) => void): EmitterSubscription | null {
+    if (!nativeModule) return null;
+    return DeviceEventEmitter.addListener(EVENT_INCOMING_NOTIFICATION, (raw: CapturedScreenEvent) => {
       listener({
         packageName: raw.packageName || '',
         detectedType: raw.detectedType === 'EMAIL' ? 'EMAIL' : 'SMS',
@@ -117,6 +150,25 @@ export class FloatingBubbleBridge {
     }
   }
 
+  async showAutoScanAlert(params: {
+    status: Status;
+    title: string;
+    subtitle: string;
+    advice: string;
+  }): Promise<boolean> {
+    if (!nativeModule) return false;
+    try {
+      return await nativeModule.showAutoScanAlert(
+        params.status,
+        params.title,
+        params.subtitle,
+        params.advice
+      );
+    } catch {
+      return false;
+    }
+  }
+
   async openOverlayPermissionSettings(): Promise<void> {
     if (!nativeModule) return;
     await nativeModule.openOverlayPermissionSettings();
@@ -125,6 +177,20 @@ export class FloatingBubbleBridge {
   async openAccessibilitySettings(): Promise<void> {
     if (!nativeModule) return;
     await nativeModule.openAccessibilitySettings();
+  }
+
+  async openNotificationListenerSettings(): Promise<void> {
+    if (!nativeModule) return;
+    await nativeModule.openNotificationListenerSettings();
+  }
+
+  async setAutoScanEnabled(enabled: boolean): Promise<boolean> {
+    if (!nativeModule) return false;
+    try {
+      return await nativeModule.setAutoScanEnabled(enabled);
+    } catch {
+      return false;
+    }
   }
 
   async syncTheme(darkMode: boolean): Promise<void> {

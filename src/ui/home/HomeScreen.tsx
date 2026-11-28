@@ -35,8 +35,10 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
     setVibrationEnabled,
     bubbleStatus,
     toggleFloatingBubble,
+    toggleAutoScan,
     openOverlayPermission,
     openAccessibilityPermission,
+    openNotificationListenerPermission,
   } = useApp();
 
   const [text, setText] = useState('');
@@ -500,6 +502,91 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
                         </Pressable>
                       )}
                     </View>
+                  </View>
+                )}
+              </View>
+            )}
+
+            {/* Card Analiza Automata in Fundal (Notificari SMS & Email) */}
+            {Platform.OS === 'android' && (
+              <View
+                style={[
+                  styles.bubbleCard,
+                  {
+                    backgroundColor: palette.surface,
+                    borderColor: palette.border,
+                  },
+                ]}
+              >
+                <View style={styles.bubbleHeaderRow}>
+                  <View style={styles.settingTextGroup}>
+                    <Text style={[styles.switchLabel, { color: palette.textPrimary }]}>
+                      Analiza automata (Fundal)
+                    </Text>
+                    <Text style={[styles.switchSubLabel, { color: palette.textSecondary }]}>
+                      Verifica automat notificarile noi de SMS si Email cand sosesc
+                    </Text>
+                  </View>
+                  <Switch
+                    value={bubbleStatus.autoScanEnabled}
+                    onValueChange={toggleAutoScan}
+                    disabled={!bubbleStatus.supported}
+                    trackColor={{ false: palette.switchTrackOff, true: palette.switchTrackOn }}
+                    thumbColor={
+                      bubbleStatus.autoScanEnabled ? palette.switchThumbOn : palette.switchThumbOff
+                    }
+                  />
+                </View>
+
+                {bubbleStatus.supported && (
+                  <View
+                    style={[
+                      styles.permissionRow,
+                      {
+                        backgroundColor: palette.surfaceSubtle,
+                        borderColor: palette.border,
+                      },
+                    ]}
+                  >
+                    <View style={styles.permissionInfo}>
+                      <Text style={[styles.permissionTitle, { color: palette.textPrimary }]}>
+                        Acces la notificari (SMS / Email)
+                      </Text>
+                      <Text
+                        style={[
+                          styles.permissionStatus,
+                          {
+                            color: bubbleStatus.notificationListenerEnabled
+                              ? palette.isDark
+                                ? '#22C55E'
+                                : '#15803D'
+                              : palette.error,
+                          },
+                        ]}
+                      >
+                        {bubbleStatus.notificationListenerEnabled
+                          ? 'Ascultare notificari activa'
+                          : 'Neactivat'}
+                      </Text>
+                    </View>
+                    {!bubbleStatus.notificationListenerEnabled && (
+                      <Pressable
+                        onPress={openNotificationListenerPermission}
+                        style={[
+                          styles.permissionBtn,
+                          {
+                            backgroundColor: palette.primarySoft,
+                            borderColor: palette.border,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[styles.permissionBtnText, { color: palette.chipSelectedText }]}
+                        >
+                          Activeaza
+                        </Text>
+                      </Pressable>
+                    )}
                   </View>
                 )}
               </View>

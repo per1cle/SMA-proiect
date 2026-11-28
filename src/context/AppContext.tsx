@@ -33,12 +33,14 @@ interface AppContextValue {
   analyze: (input: AnalysisInput, saveText?: boolean) => Promise<void>;
   resetAnalysis: () => void;
 
-  // Floating Bubble state (Android Overlay)
+  // Floating Bubble & Background Auto-Scan state (Android)
   bubbleStatus: FloatingBubbleStatus;
   refreshBubbleStatus: () => Promise<void>;
   toggleFloatingBubble: (enable: boolean) => Promise<void>;
+  toggleAutoScan: (enable: boolean) => Promise<void>;
   openOverlayPermission: () => Promise<void>;
   openAccessibilityPermission: () => Promise<void>;
+  openNotificationListenerPermission: () => Promise<void>;
 
   // History state (echivalent HistoryViewModel)
   entries: ScanEntry[];
@@ -70,6 +72,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     canDrawOverlays: false,
     accessibilityEnabled: false,
     bubbleRunning: false,
+    notificationListenerEnabled: false,
+    autoScanEnabled: false,
   });
 
   const refreshBubbleStatus = useCallback(async () => {
@@ -80,7 +84,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     settingsRepository.getVibrationEnabled().then(setVibrationState);
     settingsRepository.getDarkMode().then(setDarkModeState);
-    refreshBubbleStatus();
+    settingsRepository.getAutoScanEnabled().then(async (savedAuto) => {
+      const st = await floatingBubbleBridge.getStatus();
+      if (savedAuto && st.notificationListenerEnabled) {
+        await floatingBubbleBridge.setAutoScanEnabled(true);
+      }
+      await refreshBubbleStatus();
+    });
   }, [refreshBubbleStatus]);
 
   useEffect(() => {
@@ -127,7 +137,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [refreshBubbleStatus, refreshHistory]);
 
   // Asculta evenimentul cand bula plutitoare este apasata intr-o alta aplicatie (SMS / Gmail)
-  // Toata logica de analiza, salvare in SQLite si vibratie se executa 100% in TypeScript!
   useEffect(() => {
     const subscription = floatingBubbleBridge.onScreenCaptured(async (captured) => {
       try {
@@ -188,6 +197,74 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [vibrationEnabled, refreshHistory]);
 
+  // Asculta notificarile de SMS / Email nou sosite in fundal (Analiza Automata)
+  useEffect(() => {
+    const subscription = floatingBubbleBridge.onIncomingNotification(async (incoming) => {
+      try {
+        const savedEntry = await analyzeAndSaveUseCase.execute(
+          {
+            text: incoming.bodyText,
+            type: incoming.detectedType,
+            source: 'SMS_AUTO',
+            sender: incoming.sender ?? null,
+            subject: incoming.subject ?? null,
+            links: incoming.links ?? [],
+          },
+          true
+        );
+
+        const percent = Math.round(savedEntry.result.riskScore * 100);
+        const label = statusLabel(savedEntry.result.status);
+        const metaParts = [`Tip: ${savedEntry.type} (Auto)`];
+        if (savedEntry.sender) {
+          metaParts.push(`Expeditor: ${savedEntry.sender}`);
+        }
+        if (savedEntry.subject) {
+          metaParts.push(`Subiect: ${savedEntry.subject}`);
+        }
+        const subtitle = metaParts.join('  |  ');
+        const title = `${label}  -  Risc ${percent}%`;
+
+        // Trimitem notificare de alerta si vibratie
+        await floatingBubbleBridge.showAutoScanAlert({
+          status: savedEntry.result.status,
+          title,
+          subtitle,
+          advice: savedEntry.result.advice,
+        });
+
+        // Daca bula plutitoare este activa si mesajul e SUSPICIOUS sau DANGER, afisam si popup-ul
+        const currentSt = await floatingBubbleBridge.getStatus();
+        if (
+          currentSt.bubbleRunning &&
+          (savedEntry.result.status === 'DANGER' || savedEntry.result.status === 'SUSPICIOUS')
+        ) {
+          await floatingBubbleBridge.showVerdictPopup({
+            status: savedEntry.result.status,
+            title,
+            subtitle,
+            advice: savedEntry.result.advice,
+            reasons: savedEntry.result.reasons.map((r) => r.message),
+            extractedPreview: incoming.bodyText.slice(0, 220),
+            vibrate: vibrationEnabled,
+          });
+        }
+
+        if (vibrationEnabled) {
+          hapticsService.signal(savedEntry.result.status);
+        }
+
+        void refreshHistory();
+      } catch {
+        // Ignora erorile silentioase din fundal
+      }
+    });
+
+    return () => {
+      subscription?.remove();
+    };
+  }, [vibrationEnabled, refreshHistory]);
+
   const toggleFloatingBubble = useCallback(
     async (enable: boolean) => {
       if (enable) {
@@ -205,12 +282,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [refreshBubbleStatus]
   );
 
+  const toggleAutoScan = useCallback(
+    async (enable: boolean) => {
+      if (enable) {
+        const current = await floatingBubbleBridge.getStatus();
+        if (!current.notificationListenerEnabled) {
+          await floatingBubbleBridge.openNotificationListenerSettings();
+          return;
+        }
+        await floatingBubbleBridge.setAutoScanEnabled(true);
+        await settingsRepository.setAutoScanEnabled(true);
+      } else {
+        await floatingBubbleBridge.setAutoScanEnabled(false);
+        await settingsRepository.setAutoScanEnabled(false);
+      }
+      await refreshBubbleStatus();
+    },
+    [refreshBubbleStatus]
+  );
+
   const openOverlayPermission = useCallback(async () => {
     await floatingBubbleBridge.openOverlayPermissionSettings();
   }, []);
 
   const openAccessibilityPermission = useCallback(async () => {
     await floatingBubbleBridge.openAccessibilitySettings();
+  }, []);
+
+  const openNotificationListenerPermission = useCallback(async () => {
+    await floatingBubbleBridge.openNotificationListenerSettings();
   }, []);
 
   const setVibrationEnabled = useCallback(async (enabled: boolean) => {
@@ -299,8 +399,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         bubbleStatus,
         refreshBubbleStatus,
         toggleFloatingBubble,
+        toggleAutoScan,
         openOverlayPermission,
         openAccessibilityPermission,
+        openNotificationListenerPermission,
         entries,
         statusFilter,
         setStatusFilter,

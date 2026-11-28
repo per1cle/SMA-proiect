@@ -23,11 +23,12 @@ class FloatingBubbleModule(private val reactContext: ReactApplicationContext) :
 
     companion object {
         const val EVENT_SCREEN_CAPTURED = "SmishBubbleScreenCaptured"
+        const val EVENT_INCOMING_NOTIFICATION = "SmishIncomingNotification"
 
         @Volatile
         private var activeReactContext: ReactApplicationContext? = null
 
-        fun emitScreenCapturedToJS(content: ExtractedScreenContent): Boolean {
+        private fun emitContentEvent(eventName: String, content: ExtractedScreenContent): Boolean {
             val ctx = activeReactContext ?: return false
             if (!ctx.hasActiveReactInstance()) return false
             try {
@@ -43,11 +44,19 @@ class FloatingBubbleModule(private val reactContext: ReactApplicationContext) :
                     putArray("links", linksArray)
                 }
                 ctx.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
-                    .emit(EVENT_SCREEN_CAPTURED, map)
+                    .emit(eventName, map)
                 return true
             } catch (_: Exception) {
                 return false
             }
+        }
+
+        fun emitScreenCapturedToJS(content: ExtractedScreenContent): Boolean {
+            return emitContentEvent(EVENT_SCREEN_CAPTURED, content)
+        }
+
+        fun emitIncomingNotificationToJS(content: ExtractedScreenContent): Boolean {
+            return emitContentEvent(EVENT_INCOMING_NOTIFICATION, content)
         }
     }
 
@@ -91,6 +100,26 @@ class FloatingBubbleModule(private val reactContext: ReactApplicationContext) :
         return false
     }
 
+    private fun checkNotificationListenerEnabled(): Boolean {
+        if (SmishNotificationListenerService.instance != null) return true
+        val expectedComponent = ComponentName(reactContext, SmishNotificationListenerService::class.java)
+        val enabledListeners = Settings.Secure.getString(
+            reactContext.contentResolver,
+            "enabled_notification_listeners"
+        ) ?: return false
+
+        val splitter = TextUtils.SimpleStringSplitter(':')
+        splitter.setString(enabledListeners)
+        while (splitter.hasNext()) {
+            val componentStr = splitter.next()
+            val enabledComponent = ComponentName.unflattenFromString(componentStr)
+            if (enabledComponent != null && enabledComponent == expectedComponent) {
+                return true
+            }
+        }
+        return false
+    }
+
     @ReactMethod
     fun getStatus(promise: Promise) {
         try {
@@ -98,6 +127,8 @@ class FloatingBubbleModule(private val reactContext: ReactApplicationContext) :
                 putBoolean("canDrawOverlays", checkOverlayPermission())
                 putBoolean("accessibilityEnabled", checkAccessibilityEnabled())
                 putBoolean("bubbleRunning", FloatingBubbleService.isRunning)
+                putBoolean("notificationListenerEnabled", checkNotificationListenerEnabled())
+                putBoolean("autoScanEnabled", SmishNotificationListenerService.autoScanEnabled)
             }
             promise.resolve(map)
         } catch (e: Exception) {
@@ -133,6 +164,51 @@ class FloatingBubbleModule(private val reactContext: ReactApplicationContext) :
             promise.resolve(true)
         } catch (e: Exception) {
             promise.reject("ERR_ACCESSIBILITY_SETTINGS", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun openNotificationListenerSettings(promise: Promise) {
+        try {
+            val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            reactContext.startActivity(intent)
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("ERR_NOTIFICATION_LISTENER_SETTINGS", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun setAutoScanEnabled(enabled: Boolean, promise: Promise) {
+        try {
+            SmishNotificationListenerService.autoScanEnabled = enabled
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("ERR_AUTO_SCAN", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun showAutoScanAlert(
+        status: String,
+        title: String,
+        subtitle: String,
+        advice: String,
+        promise: Promise
+    ) {
+        try {
+            SmishNotificationListenerService.showAutoVerdictNotification(
+                context = reactContext,
+                status = status,
+                title = title,
+                subtitle = subtitle,
+                advice = advice
+            )
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("ERR_AUTO_ALERT", e.message, e)
         }
     }
 

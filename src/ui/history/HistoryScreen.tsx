@@ -159,7 +159,7 @@ export const HistoryScreen: React.FC<Props> = ({ navigation }) => {
                     <Text style={styles.badgeText}>{statusLabel(item.result.status)}</Text>
                   </View>
                   <Text style={[styles.typeTag, { color: palette.textSecondary }]}>
-                    {item.type}
+                    {item.type} • {item.source}
                   </Text>
                 </View>
 
